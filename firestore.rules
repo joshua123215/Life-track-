@@ -1,0 +1,808 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalIsoDate(val) {
+      return val is string && (val.size() == 0 || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isStringList(arr, maxItems, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPrivacySettings(ps) {
+      return ps is map
+        && ps.keys().hasAll([
+          'trackFinance',
+          'trackFood',
+          'trackHealth',
+          'trackInventory',
+          'trackJournal',
+          'locationTrackingEnabled',
+          'aiAssistantEnabled',
+          'aiAllowedModules'
+        ])
+        && ps.keys().hasOnly([
+          'trackFinance',
+          'trackFood',
+          'trackHealth',
+          'trackInventory',
+          'trackJournal',
+          'locationTrackingEnabled',
+          'aiAssistantEnabled',
+          'aiAllowedModules'
+        ])
+        && ps.trackFinance is bool
+        && ps.trackFood is bool
+        && ps.trackHealth is bool
+        && ps.trackInventory is bool
+        && ps.trackJournal is bool
+        && ps.locationTrackingEnabled is bool
+        && ps.aiAssistantEnabled is bool
+        && isStringList(ps.aiAllowedModules, 10, 40);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'currency', 'weeklyIncome', 'paymentDay',
+          'weeklySavingsTarget', 'startingLocation', 'startingBalance',
+          'onboardingCompleted', 'privacySettings', 'themePreference', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'currency', 'weeklyIncome', 'paymentDay',
+          'weeklySavingsTarget', 'weeklySpendingLimit', 'phoneInstalment', 'startingLocation', 'startingBalance',
+          'onboardingCompleted', 'privacySettings', 'themePreference', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isBoundedString(data.displayName, 1, 120)
+        && isBoundedString(data.email, 3, 200)
+        && isBoundedString(data.currency, 1, 12)
+        && data.weeklyIncome is number && data.weeklyIncome >= 0 && data.weeklyIncome <= 10000000
+        && data.paymentDay in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+        && data.weeklySavingsTarget is number && data.weeklySavingsTarget >= 0 && data.weeklySavingsTarget <= 10000000
+        && (!('weeklySpendingLimit' in data) || (data.weeklySpendingLimit is number && data.weeklySpendingLimit >= 0 && data.weeklySpendingLimit <= 10000000))
+        && (!('phoneInstalment' in data) || (data.phoneInstalment is number && data.phoneInstalment >= 0 && data.phoneInstalment <= 10000000))
+        && isBoundedString(data.startingLocation, 1, 120)
+        && data.startingBalance is number && data.startingBalance >= -10000000 && data.startingBalance <= 100000000
+        && data.onboardingCompleted is bool
+        && isValidPrivacySettings(data.privacySettings)
+        && data.themePreference in ['light', 'dark', 'system']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'type', 'amount', 'category', 'description', 'date', 'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'type', 'amount', 'category', 'description', 'date', 'paymentMethod', 'recurringRuleId', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.type in ['income', 'expense', 'savings']
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && isBoundedString(data.category, 1, 60)
+        && isBoundedString(data.description, 1, 240)
+        && isIsoDate(data.date)
+        && isBoundedString(data.paymentMethod, 1, 60)
+        && (!('recurringRuleId' in data) || isBoundedString(data.recurringRuleId, 0, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsGoal(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'targetAmount', 'currentAmount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'targetAmount', 'currentAmount', 'deadline', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 1, 120)
+        && data.targetAmount is number && data.targetAmount > 0 && data.targetAmount <= 100000000
+        && data.currentAmount is number && data.currentAmount >= 0 && data.currentAmount <= 100000000
+        && (!('deadline' in data) || isOptionalIsoDate(data.deadline))
+        && data.status in ['active', 'completed', 'paused']
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecurringItem(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'kind', 'amount', 'frequency', 'dueDay', 'totalOwed', 'remainingBalance', 'category', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'kind', 'amount', 'frequency', 'dueDay', 'totalOwed', 'remainingBalance', 'category', 'active', 'lastPaidDate', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 1, 120)
+        && data.kind in ['bill', 'income', 'debt_instalment']
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && data.frequency in ['daily', 'weekly', 'monthly']
+        && isBoundedString(data.dueDay, 1, 40)
+        && data.totalOwed is number && data.totalOwed >= 0 && data.totalOwed <= 100000000
+        && data.remainingBalance is number && data.remainingBalance >= 0 && data.remainingBalance <= 100000000
+        && isBoundedString(data.category, 1, 60)
+        && data.active is bool
+        && (!('lastPaidDate' in data) || isOptionalIsoDate(data.lastPaidDate))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFoodLog(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'mealType', 'items', 'category', 'cost', 'isNutritionEstimated', 'date', 'time', 'hasPhoto', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'mealType', 'items', 'category', 'cost', 'estimatedCalories', 'proteinG', 'carbsG', 'fatG',
+          'isNutritionEstimated', 'date', 'time', 'notes', 'hasPhoto', 'photoId', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.mealType in ['breakfast', 'lunch', 'dinner', 'snack', 'drink']
+        && isBoundedString(data.items, 1, 300)
+        && isBoundedString(data.category, 1, 60)
+        && data.cost is number && data.cost >= 0 && data.cost <= 10000000
+        && (!('estimatedCalories' in data) || (data.estimatedCalories is number && data.estimatedCalories >= 0 && data.estimatedCalories <= 20000))
+        && (!('proteinG' in data) || (data.proteinG is number && data.proteinG >= 0 && data.proteinG <= 2000))
+        && (!('carbsG' in data) || (data.carbsG is number && data.carbsG >= 0 && data.carbsG <= 2000))
+        && (!('fatG' in data) || (data.fatG is number && data.fatG >= 0 && data.fatG <= 2000))
+        && data.isNutritionEstimated is bool
+        && isIsoDate(data.date)
+        && isBoundedString(data.time, 0, 10)
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 400))
+        && data.hasPhoto is bool
+        && (!('photoId' in data) || isBoundedString(data.photoId, 0, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMealPhoto(data, userId) {
+      return data.keys().hasAll(['userId', 'foodLogId', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'foodLogId', 'dataUrl', 'createdAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.foodLogId)
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 30
+        && data.dataUrl.size() <= 220000
+        && data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHealthLog(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'date', 'waterMl', 'sleepHours', 'sleepQuality', 'exerciseMinutes', 'steps',
+          'habitsCompleted', 'medicineTaken', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'date', 'waterMl', 'sleepHours', 'sleepQuality', 'exerciseMinutes', 'exerciseType', 'steps',
+          'habitsCompleted', 'medicineTaken', 'source', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isIsoDate(data.date)
+        && data.waterMl is number && data.waterMl >= 0 && data.waterMl <= 25000
+        && data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24
+        && data.sleepQuality in ['poor', 'fair', 'good', 'excellent']
+        && data.exerciseMinutes is number && data.exerciseMinutes >= 0 && data.exerciseMinutes <= 1440
+        && (!('exerciseType' in data) || isBoundedString(data.exerciseType, 0, 100))
+        && data.steps is number && data.steps >= 0 && data.steps <= 200000
+        && isStringList(data.habitsCompleted, 20, 80)
+        && isStringList(data.medicineTaken, 20, 80)
+        && data.source in ['manual', 'imported_csv']
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHealthRoutine(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'kind', 'scheduleTime', 'reminderEnabled', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'kind', 'scheduleTime', 'dosageOrTarget', 'reminderEnabled', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 1, 120)
+        && data.kind in ['habit', 'medicine']
+        && isBoundedString(data.scheduleTime, 0, 10)
+        && (!('dosageOrTarget' in data) || isBoundedString(data.dosageOrTarget, 0, 80))
+        && data.reminderEnabled is bool
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryItem(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'name', 'category', 'purchaseDate', 'purchasePrice', 'condition', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'name', 'category', 'purchaseDate', 'purchasePrice', 'vendor',
+          'warrantyExpiry', 'maintenanceIntervalDays', 'nextMaintenanceDate', 'serialNumber',
+          'condition', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.category, 1, 60)
+        && isIsoDate(data.purchaseDate)
+        && data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 100000000
+        && (!('vendor' in data) || isBoundedString(data.vendor, 0, 120))
+        && (!('warrantyExpiry' in data) || isOptionalIsoDate(data.warrantyExpiry))
+        && (!('maintenanceIntervalDays' in data) || (data.maintenanceIntervalDays is number && data.maintenanceIntervalDays >= 0 && data.maintenanceIntervalDays <= 3650))
+        && (!('nextMaintenanceDate' in data) || isOptionalIsoDate(data.nextMaintenanceDate))
+        && (!('serialNumber' in data) || isBoundedString(data.serialNumber, 0, 100))
+        && data.condition in ['new', 'good', 'fair', 'needs_repair']
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'date', 'title', 'notes', 'mood', 'locationCapturedWithConsent', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'date', 'title', 'notes', 'activities', 'mood', 'placeName',
+          'latitude', 'longitude', 'locationCapturedWithConsent', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isIsoDate(data.date)
+        && isBoundedString(data.title, 1, 160)
+        && isBoundedString(data.notes, 1, 4000)
+        && (!('activities' in data) || isBoundedString(data.activities, 0, 500))
+        && data.mood in ['energized', 'calm', 'focused', 'tired', 'stressed', 'neutral']
+        && (!('placeName' in data) || isBoundedString(data.placeName, 0, 160))
+        && (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
+        && (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
+        && data.locationCapturedWithConsent is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGoal(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'timeframe', 'category', 'targetValue', 'currentValue', 'unit',
+          'dueDate', 'reminderEnabled', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'timeframe', 'category', 'targetValue', 'currentValue', 'unit',
+          'dueDate', 'reminderTime', 'reminderEnabled', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 1, 140)
+        && data.timeframe in ['daily', 'weekly', 'monthly']
+        && isBoundedString(data.category, 1, 60)
+        && data.targetValue is number && data.targetValue > 0 && data.targetValue <= 100000000
+        && data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 100000000
+        && isBoundedString(data.unit, 1, 30)
+        && isIsoDate(data.dueDate)
+        && (!('reminderTime' in data) || isBoundedString(data.reminderTime, 0, 10))
+        && data.reminderEnabled is bool
+        && data.status in ['active', 'completed', 'paused']
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isHHMM(val) {
+      return val is string && val.size() == 5 && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidPushSubscription(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'endpoint', 'p256dh', 'auth', 'timezone', 'active', 'expired', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'endpoint', 'p256dh', 'auth', 'timezone', 'userAgent', 'active', 'expired', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.endpoint, 10, 2048)
+        && data.endpoint.matches('^https://.*')
+        && isBoundedString(data.p256dh, 10, 512)
+        && isBoundedString(data.auth, 6, 256)
+        && isBoundedString(data.timezone, 1, 80)
+        && (!('userAgent' in data) || isBoundedString(data.userAgent, 0, 300))
+        && data.active is bool
+        && data.expired is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationCategories(cats) {
+      return cats is map
+        && cats.keys().hasAll(['morningSummary', 'meal', 'water', 'expense', 'savings', 'goal'])
+        && cats.keys().hasOnly(['morningSummary', 'meal', 'water', 'expense', 'savings', 'goal'])
+        && cats.morningSummary is bool
+        && cats.meal is bool
+        && cats.water is bool
+        && cats.expense is bool
+        && cats.savings is bool
+        && cats.goal is bool;
+    }
+
+    function isValidNotificationTimes(times) {
+      return times is map
+        && times.keys().hasAll([
+          'mealBreakfast', 'mealLunch', 'mealDinner', 'waterMorning', 'waterAfternoon', 'expenseTime', 'savingsTime', 'goalTime'
+        ])
+        && times.keys().hasOnly([
+          'mealBreakfast', 'mealLunch', 'mealDinner', 'waterMorning', 'waterAfternoon', 'expenseTime', 'savingsTime', 'goalTime'
+        ])
+        && isHHMM(times.mealBreakfast)
+        && isHHMM(times.mealLunch)
+        && isHHMM(times.mealDinner)
+        && isHHMM(times.waterMorning)
+        && isHHMM(times.waterAfternoon)
+        && isHHMM(times.expenseTime)
+        && isHHMM(times.savingsTime)
+        && isHHMM(times.goalTime);
+    }
+
+    function isValidNotificationSettings(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'enabled', 'timezone', 'dailySummaryTime', 'permissionStatus', 'onboardingDismissed',
+          'categories', 'categoryTimes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'enabled', 'timezone', 'dailySummaryTime', 'permissionStatus', 'onboardingDismissed',
+          'categories', 'categoryTimes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.enabled is bool
+        && isBoundedString(data.timezone, 1, 80)
+        && isHHMM(data.dailySummaryTime)
+        && data.permissionStatus in ['default', 'granted', 'denied', 'unsupported']
+        && data.onboardingDismissed is bool
+        && isValidNotificationCategories(data.categories)
+        && isValidNotificationTimes(data.categoryTimes)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomReminder(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'message', 'time', 'daysOfWeek', 'category', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'message', 'time', 'daysOfWeek', 'category', 'active', 'lastSentDate', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 1, 120)
+        && isBoundedString(data.message, 1, 240)
+        && isHHMM(data.time)
+        && isStringList(data.daysOfWeek, 7, 16)
+        && isBoundedString(data.category, 1, 60)
+        && data.active is bool
+        && (!('lastSentDate' in data) || isOptionalIsoDate(data.lastSentDate))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationHistoryEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'body', 'category', 'channel', 'status', 'dedupKey', 'localDate', 'sentAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'body', 'category', 'channel', 'status', 'dedupKey', 'localDate', 'sentAtIso', 'createdAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isBoundedString(data.title, 1, 160)
+        && isBoundedString(data.body, 1, 500)
+        && isBoundedString(data.category, 1, 60)
+        && data.channel in ['scheduled', 'test', 'custom']
+        && data.status in ['sent', 'failed', 'expired']
+        && isBoundedString(data.dedupKey, 1, 180)
+        && isIsoDate(data.localDate)
+        && isBoundedString(data.sentAtIso, 1, 40)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      // PII Isolation: strictly owner-only single-doc read/write; no listing of users collection
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'currency', 'weeklyIncome', 'paymentDay', 'weeklySavingsTarget',
+            'weeklySpendingLimit', 'startingLocation', 'startingBalance', 'onboardingCompleted', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['privacySettings', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['themePreference', 'updatedAt'])
+        );
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 1. Transactions
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'amount', 'category', 'description', 'date', 'paymentMethod', 'recurringRuleId', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
+      }
+
+      // 2. Savings Goals
+      match /savings_goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(goalId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidSavingsGoal(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidSavingsGoal(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['currentAmount', 'status', 'updatedAt'])) ||
+            (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetAmount', 'currentAmount', 'deadline', 'status', 'notes', 'updatedAt'])) ||
+            (existing().status == 'completed' && incoming().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(goalId);
+      }
+
+      // 3. Recurring Items & Debts/Instalments
+      match /recurring_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidRecurringItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidRecurringItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['remainingBalance', 'lastPaidDate', 'active', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'kind', 'amount', 'frequency', 'dueDay', 'totalOwed', 'remainingBalance', 'category', 'active', 'lastPaidDate', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      // 4. Food Logs
+      match /food_logs/{foodId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(foodId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(foodId)
+          && isValidFoodLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(foodId)
+          && isValidFoodLog(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mealType', 'items', 'category', 'cost', 'estimatedCalories', 'proteinG', 'carbsG', 'fatG',
+            'isNutritionEstimated', 'date', 'time', 'notes', 'hasPhoto', 'photoId', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(foodId);
+      }
+
+      // 5. Meal Photos
+      match /meal_photos/{photoId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(photoId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(photoId)
+          && isValidMealPhoto(incoming(), userId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(photoId);
+      }
+
+      // 6. Health Logs
+      match /health_logs/{healthId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(healthId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(healthId)
+          && isValidHealthLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(healthId)
+          && isValidHealthLog(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'waterMl', 'sleepHours', 'sleepQuality', 'exerciseMinutes', 'exerciseType',
+            'steps', 'habitsCompleted', 'medicineTaken', 'source', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(healthId);
+      }
+
+      // 7. Health Routines (Habits & Medicine Reminders)
+      match /health_routines/{routineId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(routineId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(routineId)
+          && isValidHealthRoutine(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(routineId)
+          && isValidHealthRoutine(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'kind', 'scheduleTime', 'dosageOrTarget', 'reminderEnabled', 'active', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(routineId);
+      }
+
+      // 8. Personal Inventory
+      match /inventory_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidInventoryItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isValidInventoryItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'purchaseDate', 'purchasePrice', 'vendor', 'warrantyExpiry',
+            'maintenanceIntervalDays', 'nextMaintenanceDate', 'serialNumber', 'condition', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      // 9. Journal Entries
+      match /journal_entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidJournalEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidJournalEntry(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'title', 'notes', 'activities', 'mood', 'placeName',
+            'latitude', 'longitude', 'locationCapturedWithConsent', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+
+      // 10. Goals & Planning
+      match /goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(goalId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidGoal(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(goalId)
+          && isValidGoal(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['currentValue', 'status', 'updatedAt'])) ||
+            (existing().status != 'completed' && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'timeframe', 'category', 'targetValue', 'currentValue', 'unit', 'dueDate', 'reminderTime', 'reminderEnabled', 'status', 'notes', 'updatedAt'])) ||
+            (existing().status == 'completed' && incoming().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(goalId);
+      }
+
+      // 11. Web Push Subscriptions
+      match /push_subscriptions/{subId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(subId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(subId)
+          && isValidPushSubscription(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(subId)
+          && isValidPushSubscription(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'endpoint', 'p256dh', 'auth', 'timezone', 'userAgent', 'active', 'expired', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(subId);
+      }
+
+      // 12. Notification Settings
+      match /notification_settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(settingId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(settingId)
+          && isValidNotificationSettings(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(settingId)
+          && isValidNotificationSettings(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabled', 'timezone', 'dailySummaryTime', 'permissionStatus', 'onboardingDismissed',
+            'categories', 'categoryTimes', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(settingId);
+      }
+
+      // 13. Custom Reminders
+      match /custom_reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(reminderId)
+          && isValidCustomReminder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(reminderId)
+          && isValidCustomReminder(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'message', 'time', 'daysOfWeek', 'category', 'active', 'lastSentDate', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reminderId);
+      }
+
+      // 14. Notification Delivery History
+      match /notification_history/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidNotificationHistoryEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+      }
+    }
+  }
+}

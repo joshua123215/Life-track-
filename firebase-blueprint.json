@@ -1,0 +1,372 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account configuration, financial defaults, and privacy consent controls.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "weeklyIncome": { "type": "number" },
+        "paymentDay": { "type": "string", "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
+        "weeklySavingsTarget": { "type": "number" },
+        "weeklySpendingLimit": { "type": "number" },
+        "startingLocation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "startingBalance": { "type": "number" },
+        "onboardingCompleted": { "type": "boolean" },
+        "privacySettings": { "type": "object" },
+        "themePreference": { "type": "string", "enum": ["light", "dark", "system"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "currency",
+        "weeklyIncome",
+        "paymentDay",
+        "weeklySavingsTarget",
+        "startingLocation",
+        "startingBalance",
+        "onboardingCompleted",
+        "privacySettings",
+        "themePreference",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Recorded income, expense, or savings transfer transaction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["income", "expense", "savings"] },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "paymentMethod": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "recurringRuleId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amount", "category", "description", "date", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Financial savings target and accumulated progress.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "deadline": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["active", "completed", "paused"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "targetAmount", "currentAmount", "status", "createdAt", "updatedAt"]
+    },
+    "RecurringItem": {
+      "title": "RecurringItem",
+      "description": "Recurring income schedule, utility bill, or debt/instalment commitment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["bill", "income", "debt_instalment"] },
+        "amount": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
+        "dueDay": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "totalOwed": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "active": { "type": "boolean" },
+        "lastPaidDate": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "kind", "amount", "frequency", "dueDay", "totalOwed", "remainingBalance", "category", "active", "createdAt", "updatedAt"]
+    },
+    "FoodLog": {
+      "title": "FoodLog",
+      "description": "Food and drink intake record with optional cost, photo reference, and nutritional estimates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mealType": { "type": "string", "enum": ["breakfast", "lunch", "dinner", "snack", "drink"] },
+        "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "cost": { "type": "number" },
+        "estimatedCalories": { "type": "number" },
+        "proteinG": { "type": "number" },
+        "carbsG": { "type": "number" },
+        "fatG": { "type": "number" },
+        "isNutritionEstimated": { "type": "boolean" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "time": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "hasPhoto": { "type": "boolean" },
+        "photoId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mealType", "items", "category", "cost", "isNutritionEstimated", "date", "time", "hasPhoto", "createdAt", "updatedAt"]
+    },
+    "MealPhoto": {
+      "title": "MealPhoto",
+      "description": "Compressed meal photograph stored separately to keep food log queries lightweight.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "foodLogId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 220000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "foodLogId", "dataUrl", "createdAt"]
+    },
+    "HealthLog": {
+      "title": "HealthLog",
+      "description": "Daily health metrics including water intake, sleep, exercise, habits, and medicine.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "waterMl": { "type": "number" },
+        "sleepHours": { "type": "number" },
+        "sleepQuality": { "type": "string", "enum": ["poor", "fair", "good", "excellent"] },
+        "exerciseMinutes": { "type": "number" },
+        "exerciseType": { "type": "string", "maxLength": 100 },
+        "steps": { "type": "number" },
+        "habitsCompleted": { "type": "array" },
+        "medicineTaken": { "type": "array" },
+        "source": { "type": "string", "enum": ["manual", "imported_csv"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "date", "waterMl", "sleepHours", "sleepQuality", "exerciseMinutes", "steps", "habitsCompleted", "medicineTaken", "source", "createdAt", "updatedAt"]
+    },
+    "HealthRoutine": {
+      "title": "HealthRoutine",
+      "description": "Personal daily habit or medicine reminder definition.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["habit", "medicine"] },
+        "scheduleTime": { "type": "string", "maxLength": 10 },
+        "dosageOrTarget": { "type": "string", "maxLength": 80 },
+        "reminderEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "kind", "scheduleTime", "reminderEnabled", "active", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Personal possession with purchase record, warranty expiry, and maintenance schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "purchaseDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "purchasePrice": { "type": "number" },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "warrantyExpiry": { "type": "string", "maxLength": 10 },
+        "maintenanceIntervalDays": { "type": "number" },
+        "nextMaintenanceDate": { "type": "string", "maxLength": 10 },
+        "serialNumber": { "type": "string", "maxLength": 100 },
+        "condition": { "type": "string", "enum": ["new", "good", "fair", "needs_repair"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "purchaseDate", "purchasePrice", "condition", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Daily journal entry with optional user-consented place or geolocation data.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "notes": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "activities": { "type": "string", "maxLength": 500 },
+        "mood": { "type": "string", "enum": ["energized", "calm", "focused", "tired", "stressed", "neutral"] },
+        "placeName": { "type": "string", "maxLength": 160 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationCapturedWithConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "date", "title", "notes", "mood", "locationCapturedWithConsent", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Daily, weekly, or monthly personal goal with progress tracking and reminders.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "timeframe": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "dueDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "reminderTime": { "type": "string", "maxLength": 10 },
+        "reminderEnabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "completed", "paused"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "timeframe", "category", "targetValue", "currentValue", "unit", "dueDate", "reminderEnabled", "status", "createdAt", "updatedAt"]
+    },
+    "PushSubscription": {
+      "title": "PushSubscription",
+      "description": "Web Push browser subscription credentials and device timezone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "endpoint": { "type": "string", "minLength": 10, "maxLength": 2048 },
+        "p256dh": { "type": "string", "minLength": 10, "maxLength": 512 },
+        "auth": { "type": "string", "minLength": 6, "maxLength": 256 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "expired": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "endpoint", "p256dh", "auth", "timezone", "active", "expired", "createdAt", "updatedAt"]
+    },
+    "NotificationSettings": {
+      "title": "NotificationSettings",
+      "description": "User push notification schedules, timezone, and per-category preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dailySummaryTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "permissionStatus": { "type": "string", "enum": ["default", "granted", "denied", "unsupported"] },
+        "onboardingDismissed": { "type": "boolean" },
+        "categories": { "type": "object" },
+        "categoryTimes": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "enabled", "timezone", "dailySummaryTime", "permissionStatus", "onboardingDismissed", "categories", "categoryTimes", "createdAt", "updatedAt"]
+    },
+    "CustomReminder": {
+      "title": "CustomReminder",
+      "description": "User-created recurring custom push notification reminder.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "time": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "daysOfWeek": { "type": "array" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "active": { "type": "boolean" },
+        "lastSentDate": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "time", "daysOfWeek", "category", "active", "createdAt", "updatedAt"]
+    },
+    "NotificationHistoryEntry": {
+      "title": "NotificationHistoryEntry",
+      "description": "Recorded push notification delivery log for audit and deduplication.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "channel": { "type": "string", "enum": ["scheduled", "test", "custom"] },
+        "status": { "type": "string", "enum": ["sent", "failed", "expired"] },
+        "dedupKey": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "localDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "sentAtIso": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "channel", "status", "dedupKey", "localDate", "sentAtIso", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile, financial configuration, and privacy consent settings."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User financial income, expense, and savings transactions."
+    },
+    "/users/{userId}/savings_goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "User savings goals and progress."
+    },
+    "/users/{userId}/recurring_items/{itemId}": {
+      "schema": { "$ref": "#/entities/RecurringItem" },
+      "description": "Recurring bills, income schedules, and debts/instalments."
+    },
+    "/users/{userId}/food_logs/{foodId}": {
+      "schema": { "$ref": "#/entities/FoodLog" },
+      "description": "User meal and drink logs."
+    },
+    "/users/{userId}/meal_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/MealPhoto" },
+      "description": "Compressed meal photos referenced by food logs."
+    },
+    "/users/{userId}/health_logs/{healthId}": {
+      "schema": { "$ref": "#/entities/HealthLog" },
+      "description": "Daily health and activity logs."
+    },
+    "/users/{userId}/health_routines/{routineId}": {
+      "schema": { "$ref": "#/entities/HealthRoutine" },
+      "description": "Habit and medicine reminder definitions."
+    },
+    "/users/{userId}/inventory_items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Personal inventory items, warranties, and maintenance schedules."
+    },
+    "/users/{userId}/journal_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Daily journal entries and opt-in location logs."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "Daily, weekly, and monthly planning goals."
+    },
+    "/users/{userId}/push_subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/PushSubscription" },
+      "description": "Web Push subscriptions per user device."
+    },
+    "/users/{userId}/notification_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/NotificationSettings" },
+      "description": "Push notification schedule and category preferences."
+    },
+    "/users/{userId}/custom_reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/CustomReminder" },
+      "description": "User-defined custom scheduled push reminders."
+    },
+    "/users/{userId}/notification_history/{logId}": {
+      "schema": { "$ref": "#/entities/NotificationHistoryEntry" },
+      "description": "Push notification delivery log and deduplication archive."
+    }
+  }
+}
