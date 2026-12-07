@@ -90,7 +90,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'displayName', 'email', 'currency', 'weeklyIncome', 'paymentDay',
-          'weeklySavingsTarget', 'weeklySpendingLimit', 'phoneInstalment', 'startingLocation', 'startingBalance',
+          'weeklySavingsTarget', 'weeklySpendingLimit', 'dailySpendingLimit', 'phoneInstalment', 'startingLocation', 'startingBalance',
           'onboardingCompleted', 'privacySettings', 'themePreference', 'createdAt', 'updatedAt'
         ])
         && data.uid == userId
@@ -102,6 +102,7 @@ service cloud.firestore {
         && data.paymentDay in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
         && data.weeklySavingsTarget is number && data.weeklySavingsTarget >= 0 && data.weeklySavingsTarget <= 10000000
         && (!('weeklySpendingLimit' in data) || (data.weeklySpendingLimit is number && data.weeklySpendingLimit >= 0 && data.weeklySpendingLimit <= 10000000))
+        && (!('dailySpendingLimit' in data) || (data.dailySpendingLimit is number && data.dailySpendingLimit >= 0 && data.dailySpendingLimit <= 10000000))
         && (!('phoneInstalment' in data) || (data.phoneInstalment is number && data.phoneInstalment >= 0 && data.phoneInstalment <= 10000000))
         && isBoundedString(data.startingLocation, 1, 120)
         && data.startingBalance is number && data.startingBalance >= -10000000 && data.startingBalance <= 100000000
@@ -471,7 +472,7 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'currency', 'weeklyIncome', 'paymentDay', 'weeklySavingsTarget',
-            'weeklySpendingLimit', 'startingLocation', 'startingBalance', 'onboardingCompleted', 'updatedAt'
+            'weeklySpendingLimit', 'dailySpendingLimit', 'startingLocation', 'startingBalance', 'onboardingCompleted', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['privacySettings', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['themePreference', 'updatedAt'])

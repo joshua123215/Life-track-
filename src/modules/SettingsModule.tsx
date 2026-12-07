@@ -66,6 +66,9 @@ export const SettingsModule: React.FC<SettingsProps> = ({
   const [weeklySpendingLimit, setWeeklySpendingLimit] = useState(
     String(profile.weeklySpendingLimit ?? 120)
   );
+  const [dailySpendingLimit, setDailySpendingLimit] = useState(
+    String(profile.dailySpendingLimit ?? 30)
+  );
   const [startingLocation, setStartingLocation] = useState(profile.startingLocation);
   const [startingBalance, setStartingBalance] = useState(String(profile.startingBalance));
 
@@ -88,6 +91,8 @@ export const SettingsModule: React.FC<SettingsProps> = ({
         weeklySavingsTarget: Number(weeklySavingsTarget) || 0,
         weeklySpendingLimit:
           weeklySpendingLimit.trim() === '' ? 120 : Math.max(0, Number(weeklySpendingLimit) || 0),
+        dailySpendingLimit:
+          dailySpendingLimit.trim() === '' ? 30 : Math.max(0, Number(dailySpendingLimit) || 0),
         startingLocation: startingLocation.trim() || 'Ghana',
         startingBalance: Number(startingBalance) || 0,
       };
@@ -287,6 +292,26 @@ export const SettingsModule: React.FC<SettingsProps> = ({
                 {Number(weeklySpendingLimit) === 0
                   ? 'Weekly spending cap disabled.'
                   : 'Warns before logging expenses beyond this weekly cap.'}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Daily Expense Limit ({currency}/day)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={dailySpendingLimit}
+                onChange={(e) => setDailySpendingLimit(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums"
+              />
+              <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">
+                {Number(dailySpendingLimit) === 0
+                  ? 'Daily expense cap disabled.'
+                  : 'Warns before logging expenses beyond this daily cap.'}
               </span>
             </div>
 

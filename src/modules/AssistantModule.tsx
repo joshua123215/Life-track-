@@ -75,6 +75,7 @@ export const AssistantModule: React.FC<AssistantProps> = ({
         paymentDay: profile.paymentDay,
         weeklySavingsTarget: profile.weeklySavingsTarget,
         weeklySpendingLimit: profile.weeklySpendingLimit ?? 120,
+        dailySpendingLimit: profile.dailySpendingLimit ?? 30,
         startingLocation: profile.startingLocation,
         startingBalance: profile.startingBalance,
       },
@@ -85,12 +86,19 @@ export const AssistantModule: React.FC<AssistantProps> = ({
       const totalIncome = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
       const totalExpense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
       const totalSavings = transactions.filter((t) => t.type === 'savings').reduce((s, t) => s + t.amount, 0);
+      const todayExpense = transactions
+        .filter((t) => t.type === 'expense' && t.date === today)
+        .reduce((s, t) => s + t.amount, 0);
       const weekExpense = transactions
         .filter((t) => t.type === 'expense' && t.date >= weekStart)
         .reduce((s, t) => s + t.amount, 0);
       const weeklyLimit = profile.weeklySpendingLimit ?? 120;
+      const dailyLimit = profile.dailySpendingLimit ?? 30;
       ctx.finance = {
         calculatedBalance: profile.startingBalance + totalIncome - totalExpense - totalSavings,
+        todayExpense,
+        dailySpendingLimit: dailyLimit,
+        dailySpendingLimitRemaining: dailyLimit > 0 ? dailyLimit - todayExpense : null,
         weekExpense,
         weeklySpendingLimit: weeklyLimit,
         weeklySpendingLimitRemaining: weeklyLimit > 0 ? weeklyLimit - weekExpense : null,

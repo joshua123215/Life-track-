@@ -67,6 +67,10 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
         typeof raw.weeklySpendingLimit === 'number'
           ? raw.weeklySpendingLimit
           : DEFAULT_FINANCIAL_CONFIG.weeklySpendingLimit,
+      dailySpendingLimit:
+        typeof raw.dailySpendingLimit === 'number'
+          ? raw.dailySpendingLimit
+          : DEFAULT_FINANCIAL_CONFIG.dailySpendingLimit,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
@@ -96,6 +100,10 @@ export async function createInitialUserProfile(params: {
     weeklySpendingLimit: assertNonNegativeNumber(
       financialConfig.weeklySpendingLimit ?? DEFAULT_FINANCIAL_CONFIG.weeklySpendingLimit,
       'Weekly spending limit'
+    ),
+    dailySpendingLimit: assertNonNegativeNumber(
+      financialConfig.dailySpendingLimit ?? DEFAULT_FINANCIAL_CONFIG.dailySpendingLimit,
+      'Daily spending limit'
     ),
     startingLocation: sanitizeBoundedText(financialConfig.startingLocation || 'Ghana', 120),
     startingBalance: Number.isFinite(financialConfig.startingBalance) ? financialConfig.startingBalance : 0,
@@ -153,6 +161,7 @@ export async function updateUserFinancialSettings(
       | 'paymentDay'
       | 'weeklySavingsTarget'
       | 'weeklySpendingLimit'
+      | 'dailySpendingLimit'
       | 'startingLocation'
       | 'startingBalance'
       | 'onboardingCompleted'
@@ -168,6 +177,7 @@ export async function updateUserFinancialSettings(
     if (updates.paymentDay !== undefined) payload.paymentDay = updates.paymentDay;
     if (updates.weeklySavingsTarget !== undefined) payload.weeklySavingsTarget = assertNonNegativeNumber(updates.weeklySavingsTarget, 'Weekly savings target');
     if (updates.weeklySpendingLimit !== undefined) payload.weeklySpendingLimit = assertNonNegativeNumber(updates.weeklySpendingLimit, 'Weekly spending limit');
+    if (updates.dailySpendingLimit !== undefined) payload.dailySpendingLimit = assertNonNegativeNumber(updates.dailySpendingLimit, 'Daily spending limit');
     if (updates.startingLocation !== undefined) payload.startingLocation = sanitizeBoundedText(updates.startingLocation, 120);
     if (updates.startingBalance !== undefined) payload.startingBalance = Number.isFinite(updates.startingBalance) ? updates.startingBalance : 0;
     if (updates.onboardingCompleted !== undefined) payload.onboardingCompleted = Boolean(updates.onboardingCompleted);

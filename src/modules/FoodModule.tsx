@@ -40,6 +40,8 @@ interface FoodProps {
   profile: UserProfile;
   foodLogs: FoodLogRecord[];
   todayWaterMl?: number;
+  todayExpense?: number;
+  weekExpense?: number;
   onQuickWater?: (ml: number) => Promise<void>;
   onRefresh: () => Promise<void>;
 }
@@ -48,6 +50,8 @@ export const FoodModule: React.FC<FoodProps> = ({
   profile,
   foodLogs,
   todayWaterMl = 0,
+  todayExpense = 0,
+  weekExpense = 0,
   onQuickWater,
   onRefresh,
 }) => {
@@ -71,6 +75,7 @@ export const FoodModule: React.FC<FoodProps> = ({
   const [fat, setFat] = useState('');
   const [isEstimate, setIsEstimate] = useState(false);
 
+  const [confirmOverLimit, setConfirmOverLimit] = useState(false);
   const [photoDataUrl, setPhotoDataUrl] = useState<string>('');
   const [estimating, setEstimating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,6 +83,18 @@ export const FoodModule: React.FC<FoodProps> = ({
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
   const [viewingPhoto, setViewingPhoto] = useState<{ title: string; url: string } | null>(null);
   const [period, setPeriod] = useState<'all' | 'today' | 'week'>('all');
+
+  const dailyLimit = profile.dailySpendingLimit ?? 30;
+  const weeklyLimit = profile.weeklySpendingLimit ?? 120;
+  const enteredCost = Number(cost) || 0;
+  const isLoggedAsExpense = alsoLogExpense && enteredCost > 0;
+  const projectedDailySpend = date === today ? todayExpense + enteredCost : enteredCost;
+  const projectedWeeklySpend = date >= weekStart ? weekExpense + enteredCost : weekExpense;
+  const wouldExceedDailyLimit =
+    dailyLimit > 0 && isLoggedAsExpense && date === today && projectedDailySpend > dailyLimit;
+  const wouldExceedWeeklyLimit =
+    weeklyLimit > 0 && isLoggedAsExpense && date >= weekStart && projectedWeeklySpend > weeklyLimit;
+  const wouldExceedLimit = wouldExceedDailyLimit || wouldExceedWeeklyLimit;
 
   const stats = useMemo(() => {
     let todayCost = 0;
@@ -166,8 +183,32 @@ export const FoodModule: React.FC<FoodProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setFeedback(null);
+    if (wouldExceedLimit && !confirmOverLimit) {
+      const reasons: string[] = [];
+      if (wouldExceedDailyLimit) {
+        reasons.push(
+          `today's spending to ${formatMoney(projectedDailySpend, cur)} (over your ${formatMoney(
+            dailyLimit,
+            cur
+          )} daily cap)`
+        );
+      }
+      if (wouldExceedWeeklyLimit) {
+        reasons.push(
+          `weekly spending to ${formatMoney(projectedWeeklySpend, cur)} (over your ${formatMoney(
+            weeklyLimit,
+            cur
+          )} weekly cap)`
+        );
+      }
+      setFeedback({
+        kind: 'error',
+        text: `Logging this meal expense brings ${reasons.join(' and ')}. Confirm below to continue.`,
+      });
+      return;
+    }
+    setBusy(true);
     try {
       await createFoodLog(
         profile.uid,
@@ -198,6 +239,7 @@ export const FoodModule: React.FC<FoodProps> = ({
       setFat('');
       setIsEstimate(false);
       setPhotoDataUrl('');
+      setConfirmOverLimit(false);
       setFeedback({ kind: 'ok', text: 'Meal log saved.' });
       await onRefresh();
     } catch (err: unknown) {
@@ -464,6 +506,32 @@ export const FoodModule: React.FC<FoodProps> = ({
             />
             <span>Also record cost as a Food & Drinks expense in Finance</span>
           </label>
+
+          {wouldExceedLimit && (
+            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 space-y-2 text-xs text-amber-900 dark:text-amber-200">
+              {wouldExceedDailyLimit && (
+                <p className="font-medium">
+                  Daily limit alert: today&apos;s spending reaches {formatMoney(projectedDailySpend, cur)}, exceeding your{' '}
+                  {formatMoney(dailyLimit, cur)} daily limit.
+                </p>
+              )}
+              {wouldExceedWeeklyLimit && (
+                <p className="font-medium">
+                  Weekly limit alert: weekly spending reaches {formatMoney(projectedWeeklySpend, cur)}, exceeding your{' '}
+                  {formatMoney(weeklyLimit, cur)} weekly limit.
+                </p>
+              )}
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmOverLimit}
+                  onChange={(e) => setConfirmOverLimit(e.target.checked)}
+                  className="w-4 h-4 accent-amber-600 shrink-0"
+                />
+                <span>Allow recording this food expense above my spending limit</span>
+              </label>
+            </div>
+          )}
 
           {/* Optional Nutrition Estimates */}
           <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">

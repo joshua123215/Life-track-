@@ -13,6 +13,7 @@
         "paymentDay": { "type": "string", "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] },
         "weeklySavingsTarget": { "type": "number" },
         "weeklySpendingLimit": { "type": "number" },
+        "dailySpendingLimit": { "type": "number" },
         "startingLocation": { "type": "string", "minLength": 1, "maxLength": 120 },
         "startingBalance": { "type": "number" },
         "onboardingCompleted": { "type": "boolean" },

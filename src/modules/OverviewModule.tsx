@@ -90,6 +90,7 @@ export const OverviewModule: React.FC<OverviewProps> = ({
     let totalExpense = 0;
     let totalSavings = 0;
     let weekIncome = 0;
+    let todayExpense = 0;
     let weekExpense = 0;
     let weekSavings = 0;
     let monthExpense = 0;
@@ -103,6 +104,7 @@ export const OverviewModule: React.FC<OverviewProps> = ({
       }
       if (tx.type === 'expense') {
         totalExpense += tx.amount;
+        if (tx.date === today) todayExpense += tx.amount;
         if (tx.date >= weekStart) weekExpense += tx.amount;
         if (tx.date >= monthStart) monthExpense += tx.amount;
         const prev = categoryMap.get(tx.category) || { amount: 0, count: 0 };
@@ -145,6 +147,7 @@ export const OverviewModule: React.FC<OverviewProps> = ({
       totalIncome,
       totalExpense,
       totalSavings,
+      todayExpense,
       weekIncome,
       weekExpense,
       weekSavings,
@@ -152,7 +155,7 @@ export const OverviewModule: React.FC<OverviewProps> = ({
       categorySlices,
       series,
     };
-  }, [transactions, profile.startingBalance, weekStart, monthStart]);
+  }, [transactions, profile.startingBalance, today, weekStart, monthStart]);
 
   const todayHealth = healthLogs.find((h) => h.date === today);
   const todayFood = foodLogs.filter((f) => f.date === today);
@@ -250,6 +253,11 @@ export const OverviewModule: React.FC<OverviewProps> = ({
   const weeklyIncomePlan = Math.max(profile.weeklyIncome, 1);
   const savingsAllocPct = Math.min(100, Math.round((profile.weeklySavingsTarget / weeklyIncomePlan) * 100));
   const flexibleWeeklyBudget = Math.max(0, profile.weeklyIncome - profile.weeklySavingsTarget);
+  const dailyLimit = profile.dailySpendingLimit ?? 30;
+  const dailyLimitPct =
+    dailyLimit > 0 ? Math.min(100, Math.round((financeSummary.todayExpense / dailyLimit) * 100)) : 0;
+  const overDailyLimit = dailyLimit > 0 && financeSummary.todayExpense > dailyLimit;
+  const nearDailyLimit = dailyLimit > 0 && !overDailyLimit && dailyLimitPct >= 80;
   const weeklyLimit = profile.weeklySpendingLimit ?? 120;
   const weeklyLimitPct =
     weeklyLimit > 0 ? Math.min(100, Math.round((financeSummary.weekExpense / weeklyLimit) * 100)) : 0;
@@ -337,7 +345,8 @@ export const OverviewModule: React.FC<OverviewProps> = ({
               </span>
               <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 Savings {formatMoney(profile.weeklySavingsTarget, cur)}
-                {weeklyLimit > 0 ? ` · Spend limit ${formatMoney(weeklyLimit, cur)}` : ''} · Flexible {formatMoney(flexibleWeeklyBudget, cur)}
+                {dailyLimit > 0 ? ` · Daily cap ${formatMoney(dailyLimit, cur)}` : ''}
+                {weeklyLimit > 0 ? ` · Weekly cap ${formatMoney(weeklyLimit, cur)}` : ''} · Flexible {formatMoney(flexibleWeeklyBudget, cur)}
               </span>
             </div>
 
@@ -438,6 +447,22 @@ export const OverviewModule: React.FC<OverviewProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-500 dark:text-slate-400">Daily Expense Limit</span>
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  overDailyLimit
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : nearDailyLimit
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                {dailyLimit > 0
+                  ? `${formatMoney(financeSummary.todayExpense, cur)} / ${formatMoney(dailyLimit, cur)}`
+                  : 'Disabled'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
               <span className="text-slate-500 dark:text-slate-400">Weekly Spend Limit</span>
               <span
                 className={`font-mono tabular-nums font-semibold ${
@@ -509,19 +534,34 @@ export const OverviewModule: React.FC<OverviewProps> = ({
           <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             {weeklyLimit > 0
               ? overWeeklyLimit
-                ? `Over ${formatMoney(weeklyLimit, cur)} limit by ${formatMoney(
+                ? `Over ${formatMoney(weeklyLimit, cur)} wk limit by ${formatMoney(
                     financeSummary.weekExpense - weeklyLimit,
                     cur
                   )}`
                 : `${formatMoney(weeklyLimit - financeSummary.weekExpense, cur)} left of ${formatMoney(
                     weeklyLimit,
                     cur
-                  )} limit`
+                  )} wk limit`
               : `Month: ${formatMoney(financeSummary.monthExpense, cur)} · In: ${formatMoney(
                   financeSummary.weekIncome,
                   cur
                 )}`}
           </p>
+          {dailyLimit > 0 && (
+            <p
+              className={`text-[11px] font-mono tabular-nums ${
+                overDailyLimit
+                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                  : nearDailyLimit
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {overDailyLimit
+                ? `Today: ${formatMoney(financeSummary.todayExpense, cur)} (over ${formatMoney(dailyLimit, cur)} daily)`
+                : `Today: ${formatMoney(financeSummary.todayExpense, cur)} / ${formatMoney(dailyLimit, cur)} daily`}
+            </p>
+          )}
         </button>
 
         <button

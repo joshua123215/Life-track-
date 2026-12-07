@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: lifetrack
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:notifications@lifetrack.app
+      - key: CRON_SECRET
+        generateValue: true
+      - key: DATA_DIR
+        value: .data

@@ -157,10 +157,12 @@ export interface SummarySnapshotPayload {
   displayName: string;
   currency: string;
   balance: number;
+  todayExpense: number;
   weekExpense: number;
   weekSavings: number;
   weeklySavingsTarget: number;
   weeklySpendingLimit: number;
+  dailySpendingLimit: number;
   weeklyIncome: number;
   paymentDay: string;
   todayFoodCount: number;
@@ -182,6 +184,7 @@ export function buildSummarySnapshot(params: {
 
   let totalIncome = 0;
   let totalExpense = 0;
+  let todayExpense = 0;
   let weekExpense = 0;
   let weekSavings = 0;
 
@@ -189,6 +192,7 @@ export function buildSummarySnapshot(params: {
     if (tx.type === 'income') totalIncome += tx.amount;
     if (tx.type === 'expense') {
       totalExpense += tx.amount;
+      if (tx.date === today) todayExpense += tx.amount;
       if (tx.date >= weekStart) weekExpense += tx.amount;
     }
     if (tx.type === 'savings') {
@@ -204,10 +208,12 @@ export function buildSummarySnapshot(params: {
     displayName: profile.displayName,
     currency: profile.currency,
     balance: profile.startingBalance + totalIncome - totalExpense,
+    todayExpense,
     weekExpense,
     weekSavings,
     weeklySavingsTarget: profile.weeklySavingsTarget,
     weeklySpendingLimit: profile.weeklySpendingLimit ?? 120,
+    dailySpendingLimit: profile.dailySpendingLimit ?? 30,
     weeklyIncome: profile.weeklyIncome,
     paymentDay: profile.paymentDay,
     todayFoodCount,

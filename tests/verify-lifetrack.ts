@@ -19,6 +19,7 @@ describe('LIFETRACK core domain & validation', () => {
     assert.equal(DEFAULT_FINANCIAL_CONFIG.paymentDay, 'Saturday');
     assert.equal(DEFAULT_FINANCIAL_CONFIG.weeklySavingsTarget, 300);
     assert.equal(DEFAULT_FINANCIAL_CONFIG.weeklySpendingLimit, 120);
+    assert.equal(DEFAULT_FINANCIAL_CONFIG.dailySpendingLimit, 30);
     assert.equal('phoneInstalment' in DEFAULT_FINANCIAL_CONFIG, false);
     assert.equal(DEFAULT_FINANCIAL_CONFIG.startingLocation, 'Ghana');
     assert.equal(DEFAULT_FINANCIAL_CONFIG.startingBalance, 0);
@@ -126,10 +127,12 @@ describe('LIFETRACK Web Push scheduler & daily morning brief', () => {
         displayName: 'Kwame',
         currency: 'GH₵',
         balance: 520,
+        todayExpense: 12.5,
         weekExpense: 45,
         weekSavings: 300,
         weeklySavingsTarget: 300,
         weeklySpendingLimit: 120,
+        dailySpendingLimit: 30,
         weeklyIncome: 520,
         paymentDay: 'Saturday',
         todayFoodCount: 0,
@@ -154,6 +157,7 @@ describe('LIFETRACK Web Push scheduler & daily morning brief', () => {
     assert.match(entry.body, /4\. Review your savings\./);
     assert.match(entry.body, /5\. Complete your daily goals\./);
     assert.match(entry.body, /Balance: GH₵520\.00/);
+    assert.match(entry.body, /Daily cap: GH₵12\.50\/GH₵30\.00/);
     assert.match(entry.body, /Spent: GH₵45\.00\/GH₵120\.00 limit/);
 
     // Second tick in the same minute must be strictly deduplicated

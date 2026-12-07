@@ -35,6 +35,9 @@ export const OnboardingWizard: React.FC = () => {
   const [weeklySpendingLimit, setWeeklySpendingLimit] = useState(
     String(DEFAULT_FINANCIAL_CONFIG.weeklySpendingLimit)
   );
+  const [dailySpendingLimit, setDailySpendingLimit] = useState(
+    String(DEFAULT_FINANCIAL_CONFIG.dailySpendingLimit)
+  );
   const [startingLocation, setStartingLocation] = useState(
     DEFAULT_FINANCIAL_CONFIG.startingLocation
   );
@@ -77,6 +80,10 @@ export const OnboardingWizard: React.FC = () => {
             weeklySpendingLimit.trim() === ''
               ? DEFAULT_FINANCIAL_CONFIG.weeklySpendingLimit
               : Number(weeklySpendingLimit) || 0,
+          dailySpendingLimit:
+            dailySpendingLimit.trim() === ''
+              ? DEFAULT_FINANCIAL_CONFIG.dailySpendingLimit
+              : Number(dailySpendingLimit) || 0,
           startingLocation: startingLocation.trim() || 'Ghana',
           startingBalance: Number(startingBalance) || 0,
         },
@@ -233,6 +240,24 @@ export const OnboardingWizard: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                  Daily Expense Limit ({currency})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={dailySpendingLimit}
+                  onChange={(e) => setDailySpendingLimit(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Daily expense cap & alert threshold (0 to disable).
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                   Starting Account Balance ({currency})
                 </label>
                 <input
@@ -337,7 +362,7 @@ export const OnboardingWizard: React.FC = () => {
                   <Wallet className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                   <span>Configured Financial Baseline</span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
                     <span className="text-slate-500 dark:text-slate-400 block">Weekly Income</span>
                     <span className="font-mono tabular-nums font-semibold text-sm">
@@ -350,6 +375,14 @@ export const OnboardingWizard: React.FC = () => {
                     <span className="font-mono tabular-nums font-semibold text-sm">
                       {currency}
                       {Number(weeklySavingsTarget || 0).toFixed(2)} / wk
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block">Daily Expense Limit</span>
+                    <span className="font-mono tabular-nums font-semibold text-sm">
+                      {Number(dailySpendingLimit || 0) === 0
+                        ? 'Disabled'
+                        : `${currency}${Number(dailySpendingLimit || 0).toFixed(2)} / day`}
                     </span>
                   </div>
                   <div>

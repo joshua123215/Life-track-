@@ -38,3 +38,23 @@ npm run build     # Builds production frontend bundle & service worker into dist
 NODE_ENV=production npm start
 ```
 
+## 6. Deploying on Render
+1. Push this repository to GitHub (or GitLab/Bitbucket).
+2. In the **Render Dashboard**, choose **New + → Blueprint** and select your repository (Render reads `render.yaml` automatically), **or** create a **New Web Service** with:
+   - **Runtime**: `Node` (Node `>= 22.18.0`, configured in `package.json` `engines`)
+   - **Build Command**: `npm install --include=dev && npm run build`
+   - **Start Command**: `npm start`
+   - **Health Check Path**: `/api/health`
+3. Set these **Environment Variables** in Render:
+   - `NODE_ENV=production`
+   - `GEMINI_API_KEY` — your Gemini API key
+   - `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` — generate once with `npx web-push generate-vapid-keys` so browser push subscriptions stay valid across deploys
+   - `VAPID_SUBJECT=mailto:notifications@lifetrack.app`
+   - `CRON_SECRET` — strong random secret for scheduled push triggers
+   - `DATA_DIR` — defaults to `.data` (if you attach a Render Persistent Disk at `/var/data`, set `DATA_DIR=/var/data` so push subscriptions survive redeploys)
+4. **Authorize your Render domain in Firebase Auth**:
+   - Open **Firebase Console → Authentication → Settings → Authorized domains** and add `<your-service-name>.onrender.com` so Google Sign-In works in production.
+5. **Morning Push on Render Free Tier**:
+   - Free Render Web Services spin down after 15 minutes of inactivity. To ensure 7:00 AM daily push notifications deliver reliably while idle, schedule a free external cron job (or Render Cron Job) every minute or before your scheduled times calling `POST https://<your-service-name>.onrender.com/api/push/cron-tick` with header `x-cron-secret: <CRON_SECRET>`.
+
+

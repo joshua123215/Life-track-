@@ -183,24 +183,38 @@ export const FinanceModule: React.FC<FinanceProps> = ({
     });
   }, [transactions, typeFilter, periodFilter, today, weekStart, monthStart]);
 
+  const dailyLimit = profile.dailySpendingLimit ?? 30;
+  const dailyLimitPct =
+    dailyLimit > 0 ? Math.min(100, Math.round((metrics.dailySpend / dailyLimit) * 100)) : 0;
+  const overDailyLimit = dailyLimit > 0 && metrics.dailySpend > dailyLimit;
+
   const weeklyLimit = profile.weeklySpendingLimit ?? 120;
   const weeklyLimitPct =
     weeklyLimit > 0 ? Math.min(100, Math.round((metrics.weeklySpend / weeklyLimit) * 100)) : 0;
   const overWeeklyLimit = weeklyLimit > 0 && metrics.weeklySpend > weeklyLimit;
 
+  const enteredAmount = Number(txAmount) || 0;
+  const existingTxDateExpense = transactions
+    .filter((t) => t.type === 'expense' && t.date === txDate && t.id !== editingTx?.id)
+    .reduce((sum, t) => sum + t.amount, 0);
+  const projectedDailySpend =
+    txType === 'expense' ? existingTxDateExpense + enteredAmount : existingTxDateExpense;
+  const wouldExceedDailyLimit =
+    dailyLimit > 0 && txType === 'expense' && enteredAmount > 0 && projectedDailySpend > dailyLimit;
+
   const existingEditingWeekExpense =
     editingTx && editingTx.type === 'expense' && editingTx.date >= weekStart ? editingTx.amount : 0;
-  const enteredAmount = Number(txAmount) || 0;
   const projectedWeeklySpend =
     txType === 'expense' && txDate >= weekStart
       ? metrics.weeklySpend - existingEditingWeekExpense + enteredAmount
       : metrics.weeklySpend;
-  const wouldExceedLimit =
+  const wouldExceedWeeklyLimit =
     weeklyLimit > 0 &&
     txType === 'expense' &&
     txDate >= weekStart &&
     enteredAmount > 0 &&
     projectedWeeklySpend > weeklyLimit;
+  const wouldExceedLimit = wouldExceedDailyLimit || wouldExceedWeeklyLimit;
 
   const resetTxForm = () => {
     setEditingTx(null);
@@ -217,12 +231,26 @@ export const FinanceModule: React.FC<FinanceProps> = ({
     e.preventDefault();
     setFeedback(null);
     if (wouldExceedLimit && !confirmOverLimit) {
+      const reasons: string[] = [];
+      if (wouldExceedDailyLimit) {
+        reasons.push(
+          `daily spending for ${txDate} to ${formatMoney(projectedDailySpend, cur)} (over your ${formatMoney(
+            dailyLimit,
+            cur
+          )} daily limit)`
+        );
+      }
+      if (wouldExceedWeeklyLimit) {
+        reasons.push(
+          `weekly spending to ${formatMoney(projectedWeeklySpend, cur)} (over your ${formatMoney(
+            weeklyLimit,
+            cur
+          )} weekly limit)`
+        );
+      }
       setFeedback({
         kind: 'error',
-        text: `This expense brings your weekly spending to ${formatMoney(
-          projectedWeeklySpend,
-          cur
-        )}, which exceeds your ${formatMoney(weeklyLimit, cur)} weekly limit. Check the confirmation box below if you still want to record it.`,
+        text: `This expense brings your ${reasons.join(' and ')}. Check the confirmation box below if you still want to record it.`,
       });
       return;
     }
@@ -408,11 +436,45 @@ export const FinanceModule: React.FC<FinanceProps> = ({
             {formatMoney(metrics.balance, cur)}
           </span>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
-          <span className="text-xs text-slate-500 dark:text-slate-400 block">Today Spent</span>
-          <span className="font-mono tabular-nums text-xl font-bold mt-1 block">
-            {formatMoney(metrics.dailySpend, cur)}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1.5">
+          <span className="text-xs text-slate-500 dark:text-slate-400 block">
+            {dailyLimit > 0 ? 'Today Spent vs Limit' : 'Today Spent'}
           </span>
+          <span className="font-mono tabular-nums text-xl font-bold block">
+            {formatMoney(metrics.dailySpend, cur)}
+            {dailyLimit > 0 && (
+              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                {' '}/ {formatMoney(dailyLimit, cur)}
+              </span>
+            )}
+          </span>
+          {dailyLimit > 0 && (
+            <>
+              <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${
+                    overDailyLimit
+                      ? 'bg-rose-600 dark:bg-rose-500'
+                      : dailyLimitPct >= 80
+                      ? 'bg-amber-500 dark:bg-amber-400'
+                      : 'bg-teal-600 dark:bg-teal-500'
+                  }`}
+                  style={{ width: `${dailyLimitPct}%` }}
+                />
+              </div>
+              <span
+                className={`font-mono tabular-nums text-xs block ${
+                  overDailyLimit
+                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {overDailyLimit
+                  ? `Over daily cap by ${formatMoney(metrics.dailySpend - dailyLimit, cur)}`
+                  : `${formatMoney(dailyLimit - metrics.dailySpend, cur)} left today`}
+              </span>
+            </>
+          )}
         </div>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1.5">
           <span className="text-xs text-slate-500 dark:text-slate-400 block">
@@ -622,11 +684,20 @@ export const FinanceModule: React.FC<FinanceProps> = ({
 
             {wouldExceedLimit && (
               <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 space-y-2 text-xs text-amber-900 dark:text-amber-200">
-                <p className="font-medium">
-                  Weekly limit alert: projected spend {formatMoney(projectedWeeklySpend, cur)} exceeds your{' '}
-                  {formatMoney(weeklyLimit, cur)} weekly limit by{' '}
-                  {formatMoney(projectedWeeklySpend - weeklyLimit, cur)}.
-                </p>
+                {wouldExceedDailyLimit && (
+                  <p className="font-medium">
+                    Daily limit alert: spend for {txDate} reaches {formatMoney(projectedDailySpend, cur)}, exceeding your{' '}
+                    {formatMoney(dailyLimit, cur)} daily limit by{' '}
+                    {formatMoney(projectedDailySpend - dailyLimit, cur)}.
+                  </p>
+                )}
+                {wouldExceedWeeklyLimit && (
+                  <p className="font-medium">
+                    Weekly limit alert: projected spend {formatMoney(projectedWeeklySpend, cur)} exceeds your{' '}
+                    {formatMoney(weeklyLimit, cur)} weekly limit by{' '}
+                    {formatMoney(projectedWeeklySpend - weeklyLimit, cur)}.
+                  </p>
+                )}
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -634,7 +705,7 @@ export const FinanceModule: React.FC<FinanceProps> = ({
                     onChange={(e) => setConfirmOverLimit(e.target.checked)}
                     className="w-4 h-4 accent-amber-600 shrink-0"
                   />
-                  <span>Allow recording this expense above my weekly limit</span>
+                  <span>Allow recording this expense above my spending limit</span>
                 </label>
               </div>
             )}

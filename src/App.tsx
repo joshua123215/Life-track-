@@ -286,6 +286,13 @@ const LifetrackWorkspace: React.FC = () => {
 
   const todayHealthId = todayHealthLog?.id ?? null;
 
+  const todayExpense = useMemo(() => {
+    const today = getTodayIso();
+    return transactions
+      .filter((t) => t.type === 'expense' && t.date === today)
+      .reduce((sum, t) => sum + t.amount, 0);
+  }, [transactions]);
+
   const weekExpense = useMemo(() => {
     const weekStart = getStartOfWeekIso();
     return transactions
@@ -643,6 +650,8 @@ const LifetrackWorkspace: React.FC = () => {
               profile={profile}
               foodLogs={foodLogs}
               todayWaterMl={todayHealthLog?.waterMl ?? 0}
+              todayExpense={todayExpense}
+              weekExpense={weekExpense}
               onQuickWater={profile.privacySettings.trackHealth ? handleQuickWater : undefined}
               onRefresh={loadAllData}
             />
@@ -845,6 +854,7 @@ const LifetrackWorkspace: React.FC = () => {
         kind={quickAddKind}
         profile={profile}
         todayHealthId={todayHealthId}
+        todayExpense={todayExpense}
         weekExpense={weekExpense}
         onClose={() => setQuickAddKind(null)}
         onSaved={loadAllData}

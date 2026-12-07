@@ -57,10 +57,12 @@ export interface StoredSummarySnapshot {
   displayName: string;
   currency: string;
   balance: number;
+  todayExpense?: number;
   weekExpense: number;
   weekSavings: number;
   weeklySavingsTarget: number;
   weeklySpendingLimit?: number;
+  dailySpendingLimit?: number;
   weeklyIncome: number;
   paymentDay: string;
   todayFoodCount: number;
@@ -102,7 +104,9 @@ interface VapidKeysFile {
   subject: string;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.DATA_DIR?.trim()
+  ? path.resolve(process.env.DATA_DIR.trim())
+  : path.resolve(process.cwd(), '.data');
 const STORE_PATH = path.join(DATA_DIR, 'push-store.json');
 const VAPID_PATH = path.join(DATA_DIR, 'vapid-keys.json');
 const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -359,11 +363,14 @@ export function syncUserPushState(
       displayName: String(snap.displayName || '').slice(0, 80),
       currency: String(snap.currency || 'GH₵').slice(0, 12),
       balance: Number(snap.balance) || 0,
+      todayExpense: Math.max(0, Number(snap.todayExpense) || 0),
       weekExpense: Number(snap.weekExpense) || 0,
       weekSavings: Number(snap.weekSavings) || 0,
       weeklySavingsTarget: Number(snap.weeklySavingsTarget) || 0,
       weeklySpendingLimit:
         snap.weeklySpendingLimit !== undefined ? Math.max(0, Number(snap.weeklySpendingLimit) || 0) : 120,
+      dailySpendingLimit:
+        snap.dailySpendingLimit !== undefined ? Math.max(0, Number(snap.dailySpendingLimit) || 0) : 30,
       weeklyIncome: Number(snap.weeklyIncome) || 0,
       paymentDay: String(snap.paymentDay || 'Saturday').slice(0, 20),
       todayFoodCount: Math.max(0, Math.round(Number(snap.todayFoodCount) || 0)),
@@ -635,11 +642,15 @@ function buildMorningSummaryMessage(userState: StoredUserPushState): { title: st
 
   const cur = snap.currency || 'GH₵';
   const limit = snap.weeklySpendingLimit ?? 120;
+  const dailyLimit = snap.dailySpendingLimit ?? 30;
+  const todayExp = snap.todayExpense ?? 0;
+  const dailySegment =
+    dailyLimit > 0 ? `Daily cap: ${cur}${todayExp.toFixed(2)}/${cur}${dailyLimit.toFixed(2)} • ` : '';
   const spendSegment =
     limit > 0
       ? `Spent: ${cur}${snap.weekExpense.toFixed(2)}/${cur}${limit.toFixed(2)} limit`
       : `Week spent: ${cur}${snap.weekExpense.toFixed(2)}`;
-  const summaryFooter = `Balance: ${cur}${snap.balance.toFixed(2)} • ${spendSegment} • Savings: ${cur}${snap.weekSavings.toFixed(2)}/${cur}${snap.weeklySavingsTarget.toFixed(2)}`;
+  const summaryFooter = `Balance: ${cur}${snap.balance.toFixed(2)} • ${dailySegment}${spendSegment} • Savings: ${cur}${snap.weekSavings.toFixed(2)}/${cur}${snap.weeklySavingsTarget.toFixed(2)}`;
   return {
     title,
     body: `${checklist}\n${summaryFooter}`,
@@ -770,13 +781,21 @@ export async function runPushSchedulerTick(now = new Date()): Promise<{
 
       if (settings.categories.expense && settings.categoryTimes.expenseTime === clock.hhmm) {
         const limit = snap?.weeklySpendingLimit ?? 120;
+        const dailyLimit = snap?.dailySpendingLimit ?? 30;
+        const todayExp = snap?.todayExpense ?? 0;
+        const dailyPart =
+          snap && dailyLimit > 0
+            ? todayExp > dailyLimit
+              ? `Today: ${cur}${todayExp.toFixed(2)} (over ${cur}${dailyLimit.toFixed(2)} daily limit by ${cur}${(todayExp - dailyLimit).toFixed(2)}). `
+              : `Today: ${cur}${todayExp.toFixed(2)} of ${cur}${dailyLimit.toFixed(2)} daily limit (${cur}${(dailyLimit - todayExp).toFixed(2)} left). `
+            : '';
         const limitMsg =
           snap && limit > 0
             ? snap.weekExpense > limit
-              ? `This week's spending is ${cur}${snap.weekExpense.toFixed(2)}, over your ${cur}${limit.toFixed(2)} weekly limit by ${cur}${(snap.weekExpense - limit).toFixed(2)}.`
-              : `This week's spending is ${cur}${snap.weekExpense.toFixed(2)} of your ${cur}${limit.toFixed(2)} weekly limit (${cur}${(limit - snap.weekExpense).toFixed(2)} remaining).`
+              ? `${dailyPart}Week: ${cur}${snap.weekExpense.toFixed(2)}, over your ${cur}${limit.toFixed(2)} weekly limit by ${cur}${(snap.weekExpense - limit).toFixed(2)}.`
+              : `${dailyPart}Week: ${cur}${snap.weekExpense.toFixed(2)} of ${cur}${limit.toFixed(2)} weekly limit (${cur}${(limit - snap.weekExpense).toFixed(2)} remaining).`
             : snap
-            ? `This week's recorded expenses stand at ${cur}${snap.weekExpense.toFixed(2)}. Log any unrecorded spending from today.`
+            ? `${dailyPart}Week's recorded expenses stand at ${cur}${snap.weekExpense.toFixed(2)}. Log any unrecorded spending from today.`
             : 'Take a moment to record any expenses from today in Finance.';
         candidates.push({
           title: 'Daily Expense Check-In',

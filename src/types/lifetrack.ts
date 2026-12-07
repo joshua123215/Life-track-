@@ -41,6 +41,7 @@ export interface UserProfile {
   paymentDay: PaymentDay;
   weeklySavingsTarget: number;
   weeklySpendingLimit: number;
+  dailySpendingLimit: number;
   startingLocation: string;
   startingBalance: number;
   onboardingCompleted: boolean;
@@ -356,6 +357,7 @@ export const DEFAULT_FINANCIAL_CONFIG = {
   paymentDay: 'Saturday' as PaymentDay,
   weeklySavingsTarget: 300,
   weeklySpendingLimit: 120,
+  dailySpendingLimit: 30,
   startingLocation: 'Ghana',
   startingBalance: 0,
 };

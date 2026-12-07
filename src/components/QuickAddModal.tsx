@@ -17,6 +17,7 @@ interface QuickAddProps {
   kind: QuickAddKind | null;
   profile: UserProfile;
   todayHealthId: string | null;
+  todayExpense?: number;
   weekExpense?: number;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -26,6 +27,7 @@ export const QuickAddModal: React.FC<QuickAddProps> = ({
   kind,
   profile,
   todayHealthId,
+  todayExpense = 0,
   weekExpense = 0,
   onClose,
   onSaved,
@@ -43,23 +45,40 @@ export const QuickAddModal: React.FC<QuickAddProps> = ({
 
   if (!kind) return null;
 
+  const dailyLimit = profile.dailySpendingLimit ?? 30;
   const weeklyLimit = profile.weeklySpendingLimit ?? 120;
   const enteredAmount = Number(amount) || 0;
   const isSpendEntry = kind === 'expense' || (kind === 'food' && enteredAmount > 0);
+  const projectedDailySpend = todayExpense + enteredAmount;
   const projectedWeeklySpend = weekExpense + enteredAmount;
-  const wouldExceedLimit =
+  const wouldExceedDailyLimit =
+    dailyLimit > 0 && isSpendEntry && enteredAmount > 0 && projectedDailySpend > dailyLimit;
+  const wouldExceedWeeklyLimit =
     weeklyLimit > 0 && isSpendEntry && enteredAmount > 0 && projectedWeeklySpend > weeklyLimit;
+  const wouldExceedLimit = wouldExceedDailyLimit || wouldExceedWeeklyLimit;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (wouldExceedLimit && !confirmOverLimit) {
-      setError(
-        `This brings your weekly spend to ${formatMoney(
-          projectedWeeklySpend,
-          profile.currency
-        )}, exceeding your ${formatMoney(profile.weeklySpendingLimit ?? 120, profile.currency)} weekly limit.`
-      );
+      const reasons: string[] = [];
+      if (wouldExceedDailyLimit) {
+        reasons.push(
+          `daily spend to ${formatMoney(projectedDailySpend, profile.currency)} (over your ${formatMoney(
+            dailyLimit,
+            profile.currency
+          )} daily limit)`
+        );
+      }
+      if (wouldExceedWeeklyLimit) {
+        reasons.push(
+          `weekly spend to ${formatMoney(projectedWeeklySpend, profile.currency)} (over your ${formatMoney(
+            weeklyLimit,
+            profile.currency
+          )} weekly limit)`
+        );
+      }
+      setError(`This brings your ${reasons.join(' and ')}.`);
       return;
     }
     setBusy(true);
@@ -269,10 +288,18 @@ export const QuickAddModal: React.FC<QuickAddProps> = ({
 
           {wouldExceedLimit && (
             <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 space-y-2 text-xs text-amber-900 dark:text-amber-200">
-              <p className="font-medium">
-                Weekly limit alert: projected spend {formatMoney(projectedWeeklySpend, profile.currency)} exceeds your{' '}
-                {formatMoney(weeklyLimit, profile.currency)} weekly cap.
-              </p>
+              {wouldExceedDailyLimit && (
+                <p className="font-medium">
+                  Daily limit alert: projected spend today {formatMoney(projectedDailySpend, profile.currency)} exceeds your{' '}
+                  {formatMoney(dailyLimit, profile.currency)} daily cap.
+                </p>
+              )}
+              {wouldExceedWeeklyLimit && (
+                <p className="font-medium">
+                  Weekly limit alert: projected spend {formatMoney(projectedWeeklySpend, profile.currency)} exceeds your{' '}
+                  {formatMoney(weeklyLimit, profile.currency)} weekly cap.
+                </p>
+              )}
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -280,7 +307,7 @@ export const QuickAddModal: React.FC<QuickAddProps> = ({
                   onChange={(e) => setConfirmOverLimit(e.target.checked)}
                   className="w-4 h-4 accent-amber-600 shrink-0"
                 />
-                <span>Allow exceeding weekly spending limit</span>
+                <span>Allow exceeding spending limit</span>
               </label>
             </div>
           )}
