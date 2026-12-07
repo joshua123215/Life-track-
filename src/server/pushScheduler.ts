@@ -118,18 +118,60 @@ function ensureDataDir(): void {
 }
 
 let cachedVapid: VapidKeysFile | null = null;
+const DEFAULT_VAPID_SUBJECT = 'mailto:notifications@lifetrack.app';
+
+function stripOuterQuotes(value?: string | null): string {
+  const trimmed = (value || '').trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+export function normalizeVapidSubject(raw?: string | null): string {
+  const cleaned = stripOuterQuotes(raw);
+  if (!cleaned) return DEFAULT_VAPID_SUBJECT;
+
+  // Allow users to enter a plain email (e.g. name@gmail.com) in hosting env vars
+  const candidate =
+    /^[^\s@:]+@[^\s@]+\.[^\s@]+$/.test(cleaned) ? `mailto:${cleaned}` : cleaned;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'mailto:' || parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return candidate;
+    }
+  } catch {
+    // Fall through to default below
+  }
+
+  console.warn(
+    `[pushScheduler] Invalid VAPID_SUBJECT "${cleaned}"; falling back to ${DEFAULT_VAPID_SUBJECT}`
+  );
+  return DEFAULT_VAPID_SUBJECT;
+}
 
 export function getVapidConfig(): VapidKeysFile {
   if (cachedVapid) return cachedVapid;
 
-  const envPub = process.env.VAPID_PUBLIC_KEY?.trim();
-  const envPriv = process.env.VAPID_PRIVATE_KEY?.trim();
-  const envSubj = process.env.VAPID_SUBJECT?.trim() || 'mailto:notifications@lifetrack.app';
+  const envPub = stripOuterQuotes(process.env.VAPID_PUBLIC_KEY);
+  const envPriv = stripOuterQuotes(process.env.VAPID_PRIVATE_KEY);
+  const envSubj = normalizeVapidSubject(process.env.VAPID_SUBJECT);
 
   if (envPub && envPriv) {
-    cachedVapid = { publicKey: envPub, privateKey: envPriv, subject: envSubj };
-    webPush.setVapidDetails(cachedVapid.subject, cachedVapid.publicKey, cachedVapid.privateKey);
-    return cachedVapid;
+    try {
+      webPush.setVapidDetails(envSubj, envPub, envPriv);
+      cachedVapid = { publicKey: envPub, privateKey: envPriv, subject: envSubj };
+      return cachedVapid;
+    } catch (err) {
+      console.warn(
+        '[pushScheduler] Invalid VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY env values; falling back to local keys:',
+        err instanceof Error ? err.message : err
+      );
+    }
   }
 
   ensureDataDir();
@@ -137,12 +179,13 @@ export function getVapidConfig(): VapidKeysFile {
     try {
       const raw = JSON.parse(fs.readFileSync(VAPID_PATH, 'utf8')) as Partial<VapidKeysFile>;
       if (raw.publicKey && raw.privateKey) {
+        const subject = normalizeVapidSubject(process.env.VAPID_SUBJECT ? envSubj : raw.subject || envSubj);
+        webPush.setVapidDetails(subject, raw.publicKey, raw.privateKey);
         cachedVapid = {
           publicKey: raw.publicKey,
           privateKey: raw.privateKey,
-          subject: raw.subject || envSubj,
+          subject,
         };
-        webPush.setVapidDetails(cachedVapid.subject, cachedVapid.publicKey, cachedVapid.privateKey);
         return cachedVapid;
       }
     } catch {

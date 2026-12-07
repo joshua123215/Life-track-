@@ -81,6 +81,11 @@ describe('LIFETRACK Web Push scheduler & daily morning brief', () => {
     process.chdir(tempDir);
     const scheduler = await import('../src/server/pushScheduler.ts');
 
+    assert.equal(scheduler.normalizeVapidSubject('joshuaocansey66@gmail.com'), 'mailto:joshuaocansey66@gmail.com');
+    assert.equal(scheduler.normalizeVapidSubject('mailto:team@lifetrack.app'), 'mailto:team@lifetrack.app');
+    assert.equal(scheduler.normalizeVapidSubject('https://lifetrack.app'), 'https://lifetrack.app');
+    assert.equal(scheduler.normalizeVapidSubject('not a valid subject'), 'mailto:notifications@lifetrack.app');
+
     const vapid = scheduler.getVapidConfig();
     assert.ok(vapid.publicKey.length > 20);
     assert.ok(vapid.privateKey.length > 20);
